@@ -1,10 +1,14 @@
 package com.ruoyi.xkd.service.impl;
 
 import java.util.List;
+import java.util.Objects;
+
 import com.ruoyi.common.core.utils.DateUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import com.ruoyi.xkd.domain.TParamChangeLog;
 import com.ruoyi.xkd.mapper.TSystemParamMapper;
+import com.ruoyi.xkd.mapper.TParamChangeLogMapper;
 import com.ruoyi.xkd.domain.TSystemParam;
 import com.ruoyi.xkd.service.ITSystemParamService;
 
@@ -19,6 +23,9 @@ public class TSystemParamServiceImpl implements ITSystemParamService
 {
     @Autowired
     private TSystemParamMapper tSystemParamMapper;
+
+    @Autowired
+    private TParamChangeLogMapper tParamChangeLogMapper;
 
     /**
      * 查询系统参数
@@ -66,8 +73,21 @@ public class TSystemParamServiceImpl implements ITSystemParamService
     @Override
     public int updateTSystemParam(TSystemParam tSystemParam)
     {
+        TSystemParam oldParam = tSystemParamMapper.selectTSystemParamByParamId(tSystemParam.getParamId());
         tSystemParam.setUpdateTime(DateUtils.getNowDate());
-        return tSystemParamMapper.updateTSystemParam(tSystemParam);
+        int rows = tSystemParamMapper.updateTSystemParam(tSystemParam);
+        if (rows > 0 && oldParam != null && !Objects.equals(oldParam.getParamValue(), tSystemParam.getParamValue())) {
+            TParamChangeLog changeLog = new TParamChangeLog();
+            changeLog.setParamId(oldParam.getParamId());
+            changeLog.setParamCode(oldParam.getParamCode());
+            changeLog.setOldValue(oldParam.getParamValue());
+            changeLog.setNewValue(tSystemParam.getParamValue());
+            changeLog.setChangeBy(tSystemParam.getUpdateBy());
+            changeLog.setChangeTime(DateUtils.getNowDate());
+            changeLog.setChangeReason(tSystemParam.getRemark());
+            tParamChangeLogMapper.insertTParamChangeLog(changeLog);
+        }
+        return rows;
     }
 
     /**

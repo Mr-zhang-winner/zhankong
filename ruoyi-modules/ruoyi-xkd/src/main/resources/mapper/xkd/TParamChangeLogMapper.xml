@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.xkd.mapper.TParamChangeLogMapper">
+
+    <insert id="insertTParamChangeLog" parameterType="TParamChangeLog" useGeneratedKeys="true" keyProperty="logId">
+        insert into t_param_change_log
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="paramId != null">param_id,</if>
+            <if test="paramCode != null and paramCode != ''">param_code,</if>
+            <if test="oldValue != null">old_value,</if>
+            <if test="newValue != null">new_value,</if>
+            <if test="changeBy != null">change_by,</if>
+            <if test="changeTime != null">change_time,</if>
+            <if test="changeReason != null">change_reason,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="paramId != null">#{paramId},</if>
+            <if test="paramCode != null and paramCode != ''">#{paramCode},</if>
+            <if test="oldValue != null">#{oldValue},</if>
+            <if test="newValue != null">#{newValue},</if>
+            <if test="changeBy != null">#{changeBy},</if>
+            <if test="changeTime != null">#{changeTime},</if>
+            <if test="changeReason != null">#{changeReason},</if>
+        </trim>
+    </insert>
+</mapper>

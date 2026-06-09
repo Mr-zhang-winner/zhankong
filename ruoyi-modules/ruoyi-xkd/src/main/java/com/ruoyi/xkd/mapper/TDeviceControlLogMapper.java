@@ -1,5 +1,6 @@
 package com.ruoyi.xkd.mapper;
 
+import java.util.Date;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Param;
@@ -65,5 +66,16 @@ public interface TDeviceControlLogMapper
     public TDeviceControlLog selectLatestControlLogByDeviceAndKey(
             @Param("deviceCode") String deviceCode,
             @Param("commandKey") String commandKey
+    );
+
+    public TDeviceControlLog selectLatestControlLogByDeviceAndCmd(
+            @Param("deviceCode") String deviceCode,
+            @Param("cmdCode") String cmdCode
+    );
+
+    public int markWaitingControlLogsTimeout(
+            @Param("timeoutBefore") Date timeoutBefore,
+            @Param("ackTime") Date ackTime,
+            @Param("errorMsg") String errorMsg
     );
 }

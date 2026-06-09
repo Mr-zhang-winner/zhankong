@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.xkd.mapper.TDeviceStatusMapper;
 import com.ruoyi.xkd.domain.TDeviceStatus;
+import com.ruoyi.xkd.service.DeviceStatusCacheService;
 import com.ruoyi.xkd.service.ITDeviceStatusService;
 
 /**
@@ -20,6 +21,9 @@ public class TDeviceStatusServiceImpl implements ITDeviceStatusService
     @Autowired
     private TDeviceStatusMapper tDeviceStatusMapper;
 
+    @Autowired
+    private DeviceStatusCacheService deviceStatusCacheService;
+
     /**
      * 查询设备状态
      * 
@@ -30,6 +34,18 @@ public class TDeviceStatusServiceImpl implements ITDeviceStatusService
     public TDeviceStatus selectTDeviceStatusByStatusId(Long statusId)
     {
         return tDeviceStatusMapper.selectTDeviceStatusByStatusId(statusId);
+    }
+
+    /**
+     * 查询设备最新状态
+     *
+     * @param deviceId 设备ID
+     * @return 设备状态
+     */
+    @Override
+    public TDeviceStatus selectLatestTDeviceStatusByDeviceId(Long deviceId)
+    {
+        return deviceStatusCacheService.getLatestStatus(deviceId);
     }
 
     /**
@@ -54,7 +70,11 @@ public class TDeviceStatusServiceImpl implements ITDeviceStatusService
     public int insertTDeviceStatus(TDeviceStatus tDeviceStatus)
     {
         tDeviceStatus.setCreateTime(DateUtils.getNowDate());
-        return tDeviceStatusMapper.insertTDeviceStatus(tDeviceStatus);
+        int rows = tDeviceStatusMapper.insertTDeviceStatus(tDeviceStatus);
+        if (rows > 0) {
+            deviceStatusCacheService.cacheLatestStatus(tDeviceStatus);
+        }
+        return rows;
     }
 
     /**
@@ -66,7 +86,11 @@ public class TDeviceStatusServiceImpl implements ITDeviceStatusService
     @Override
     public int updateTDeviceStatus(TDeviceStatus tDeviceStatus)
     {
-        return tDeviceStatusMapper.updateTDeviceStatus(tDeviceStatus);
+        int rows = tDeviceStatusMapper.updateTDeviceStatus(tDeviceStatus);
+        if (rows > 0) {
+            deviceStatusCacheService.evictLatestStatus(tDeviceStatus.getDeviceId());
+        }
+        return rows;
     }
 
     /**
@@ -78,6 +102,14 @@ public class TDeviceStatusServiceImpl implements ITDeviceStatusService
     @Override
     public int deleteTDeviceStatusByStatusIds(Long[] statusIds)
     {
+        if (statusIds != null) {
+            for (Long statusId : statusIds) {
+                TDeviceStatus status = tDeviceStatusMapper.selectTDeviceStatusByStatusId(statusId);
+                if (status != null) {
+                    deviceStatusCacheService.evictLatestStatus(status.getDeviceId());
+                }
+            }
+        }
         return tDeviceStatusMapper.deleteTDeviceStatusByStatusIds(statusIds);
     }
 
@@ -90,6 +122,10 @@ public class TDeviceStatusServiceImpl implements ITDeviceStatusService
     @Override
     public int deleteTDeviceStatusByStatusId(Long statusId)
     {
+        TDeviceStatus status = tDeviceStatusMapper.selectTDeviceStatusByStatusId(statusId);
+        if (status != null) {
+            deviceStatusCacheService.evictLatestStatus(status.getDeviceId());
+        }
         return tDeviceStatusMapper.deleteTDeviceStatusByStatusId(statusId);
     }
 }

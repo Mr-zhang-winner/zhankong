@@ -70,6 +70,16 @@ public class TDeviceStatusController extends BaseController
     }
 
     /**
+     * 获取设备最新状态，优先读取Redis缓存，缓存缺失时读取历史状态表最新一条
+     */
+    @RequiresPermissions("xkd:deviceStatus:query")
+    @GetMapping(value = "/latest/{deviceId}")
+    public AjaxResult getLatest(@PathVariable("deviceId") Long deviceId)
+    {
+        return success(tDeviceStatusService.selectLatestTDeviceStatusByDeviceId(deviceId));
+    }
+
+    /**
      * 新增设备状态
      */
     @RequiresPermissions("xkd:deviceStatus:add")

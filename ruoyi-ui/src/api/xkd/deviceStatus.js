@@ -17,6 +17,14 @@ export function getDeviceStatus(statusId) {
   })
 }
 
+// 查询设备最新状态，后端优先读取Redis缓存
+export function getLatestDeviceStatus(deviceId) {
+  return request({
+    url: '/xkd/deviceStatus/latest/' + deviceId,
+    method: 'get'
+  })
+}
+
 // 新增设备状态
 export function addDeviceStatus(data) {
   return request({

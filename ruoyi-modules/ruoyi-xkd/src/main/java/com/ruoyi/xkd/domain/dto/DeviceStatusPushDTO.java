@@ -16,6 +16,8 @@ public class DeviceStatusPushDTO {
 
     private Long statusId;
 
+    private Long protocolLogId;
+
     private Long deviceId;
 
     private String deviceCode;
@@ -38,6 +40,7 @@ public class DeviceStatusPushDTO {
 
     public DeviceStatusPushDTO(TDeviceStatus deviceStatus) {
         this.statusId = deviceStatus.getStatusId();
+        this.protocolLogId = deviceStatus.getProtocolLogId();
         this.deviceId = deviceStatus.getDeviceId();
         this.deviceCode = deviceStatus.getDeviceCode();
         this.deviceName = deviceStatus.getDeviceName();

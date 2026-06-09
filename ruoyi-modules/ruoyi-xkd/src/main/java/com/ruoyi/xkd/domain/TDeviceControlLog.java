@@ -33,6 +33,10 @@ public class TDeviceControlLog extends BaseEntity
     @Excel(name = "设备编号")
     private String deviceCode;
 
+    /** 发送来源协议日志ID */
+    @Excel(name = "发送来源协议日志ID")
+    private Long sendProtocolLogId;
+
     /** 命令类型 */
     @Excel(name = "命令类型")
     private String commandType;

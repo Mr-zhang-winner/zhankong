@@ -6,6 +6,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     
     <resultMap type="TAlarmLog" id="TAlarmLogResult">
         <result property="alarmId"    column="alarm_id"    />
+        <result property="protocolLogId"    column="protocol_log_id"    />
         <result property="alarmType"    column="alarm_type"    />
         <result property="alarmLevel"    column="alarm_level"    />
         <result property="alarmDesc"    column="alarm_desc"    />
@@ -20,22 +21,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectTAlarmLogVo">
-        select alarm_id, alarm_type, alarm_level, alarm_desc, alarm_location, related_id, occur_time, handle_status, handler, handle_time, handle_result, create_time from t_alarm_log
+        select alarm_id, protocol_log_id, alarm_type, alarm_level, alarm_desc, alarm_location, related_id, occur_time, handle_status, handler, handle_time, handle_result, create_time from t_alarm_log
     </sql>
 
     <select id="selectTAlarmLogList" parameterType="TAlarmLog" resultMap="TAlarmLogResult">
         <include refid="selectTAlarmLogVo"/>
         <where>  
+            <if test="protocolLogId != null "> and protocol_log_id = #{protocolLogId}</if>
             <if test="alarmType != null  and alarmType != ''"> and alarm_type = #{alarmType}</if>
             <if test="alarmLevel != null  and alarmLevel != ''"> and alarm_level = #{alarmLevel}</if>
-            <if test="alarmDesc != null  and alarmDesc != ''"> and alarm_desc = #{alarmDesc}</if>
-            <if test="alarmLocation != null  and alarmLocation != ''"> and alarm_location = #{alarmLocation}</if>
+            <if test="alarmDesc != null  and alarmDesc != ''"> and alarm_desc like concat('%', #{alarmDesc}, '%')</if>
+            <if test="alarmLocation != null  and alarmLocation != ''"> and alarm_location like concat('%', #{alarmLocation}, '%')</if>
             <if test="relatedId != null  and relatedId != ''"> and related_id = #{relatedId}</if>
-            <if test="occurTime != null "> and occur_time = #{occurTime}</if>
+            <if test="params.beginOccurTime != null and params.beginOccurTime != ''"> and occur_time &gt;= #{params.beginOccurTime}</if>
+            <if test="params.endOccurTime != null and params.endOccurTime != ''"> and occur_time &lt; date_add(#{params.endOccurTime}, interval 1 day)</if>
             <if test="handleStatus != null  and handleStatus != ''"> and handle_status = #{handleStatus}</if>
             <if test="handler != null  and handler != ''"> and handler = #{handler}</if>
-            <if test="handleTime != null "> and handle_time = #{handleTime}</if>
-            <if test="handleResult != null  and handleResult != ''"> and handle_result = #{handleResult}</if>
+            <if test="params.beginHandleTime != null and params.beginHandleTime != ''"> and handle_time &gt;= #{params.beginHandleTime}</if>
+            <if test="params.endHandleTime != null and params.endHandleTime != ''"> and handle_time &lt; date_add(#{params.endHandleTime}, interval 1 day)</if>
+            <if test="handleResult != null  and handleResult != ''"> and handle_result like concat('%', #{handleResult}, '%')</if>
         </where>
     </select>
     
@@ -47,6 +51,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertTAlarmLog" parameterType="TAlarmLog" useGeneratedKeys="true" keyProperty="alarmId">
         insert into t_alarm_log
         <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="protocolLogId != null">protocol_log_id,</if>
             <if test="alarmType != null and alarmType != ''">alarm_type,</if>
             <if test="alarmLevel != null and alarmLevel != ''">alarm_level,</if>
             <if test="alarmDesc != null and alarmDesc != ''">alarm_desc,</if>
@@ -60,6 +65,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="createTime != null">create_time,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="protocolLogId != null">#{protocolLogId},</if>
             <if test="alarmType != null and alarmType != ''">#{alarmType},</if>
             <if test="alarmLevel != null and alarmLevel != ''">#{alarmLevel},</if>
             <if test="alarmDesc != null and alarmDesc != ''">#{alarmDesc},</if>
@@ -77,6 +83,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <update id="updateTAlarmLog" parameterType="TAlarmLog">
         update t_alarm_log
         <trim prefix="SET" suffixOverrides=",">
+            <if test="protocolLogId != null">protocol_log_id = #{protocolLogId},</if>
             <if test="alarmType != null and alarmType != ''">alarm_type = #{alarmType},</if>
             <if test="alarmLevel != null and alarmLevel != ''">alarm_level = #{alarmLevel},</if>
             <if test="alarmDesc != null and alarmDesc != ''">alarm_desc = #{alarmDesc},</if>

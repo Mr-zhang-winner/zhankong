@@ -9,6 +9,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="stationName"    column="station_name"    />
         <result property="longitude"    column="longitude"    />
         <result property="latitude"    column="latitude"    />
+        <result property="altitude"    column="altitude"    />
         <result property="address"    column="address"    />
         <result property="contact"    column="contact"    />
         <result property="status"    column="status"    />
@@ -20,7 +21,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectTStationConfigVo">
-        select station_id, station_name, longitude, latitude, address, contact, status, create_by, create_time, update_by, update_time, remark from t_station_config
+        select station_id, station_name, longitude, latitude, altitude, address, contact, status, create_by, create_time, update_by, update_time, remark from t_station_config
     </sql>
 
     <select id="selectTStationConfigList" parameterType="TStationConfig" resultMap="TStationConfigResult">
@@ -29,6 +30,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="stationName != null  and stationName != ''"> and station_name like concat('%', #{stationName}, '%')</if>
             <if test="longitude != null "> and longitude = #{longitude}</if>
             <if test="latitude != null "> and latitude = #{latitude}</if>
+            <if test="altitude != null "> and altitude = #{altitude}</if>
             <if test="address != null  and address != ''"> and address = #{address}</if>
             <if test="contact != null  and contact != ''"> and contact = #{contact}</if>
             <if test="status != null  and status != ''"> and status = #{status}</if>
@@ -46,6 +48,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="stationName != null and stationName != ''">station_name,</if>
             <if test="longitude != null">longitude,</if>
             <if test="latitude != null">latitude,</if>
+            <if test="altitude != null">altitude,</if>
             <if test="address != null">address,</if>
             <if test="contact != null">contact,</if>
             <if test="status != null">status,</if>
@@ -59,6 +62,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="stationName != null and stationName != ''">#{stationName},</if>
             <if test="longitude != null">#{longitude},</if>
             <if test="latitude != null">#{latitude},</if>
+            <if test="altitude != null">#{altitude},</if>
             <if test="address != null">#{address},</if>
             <if test="contact != null">#{contact},</if>
             <if test="status != null">#{status},</if>
@@ -76,6 +80,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="stationName != null and stationName != ''">station_name = #{stationName},</if>
             <if test="longitude != null">longitude = #{longitude},</if>
             <if test="latitude != null">latitude = #{latitude},</if>
+            <if test="altitude != null">altitude = #{altitude},</if>
             <if test="address != null">address = #{address},</if>
             <if test="contact != null">contact = #{contact},</if>
             <if test="status != null">status = #{status},</if>

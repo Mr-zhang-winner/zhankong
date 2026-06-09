@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS t_station_config (
     station_name VARCHAR(100) NOT NULL COMMENT '站址名称',
     longitude DECIMAL(10,6) NOT NULL COMMENT '经度',
     latitude DECIMAL(10,6) NOT NULL COMMENT '纬度',
+    altitude DECIMAL(10,3) DEFAULT NULL COMMENT '站址海拔，单位：米',
     address VARCHAR(255) DEFAULT NULL COMMENT '地址',
     contact VARCHAR(100) DEFAULT NULL COMMENT '联系方式',
     status CHAR(1) DEFAULT '0' COMMENT '状态：0启用 1禁用',
@@ -67,7 +68,10 @@ CREATE TABLE IF NOT EXISTS t_param_change_log (
     change_by VARCHAR(64) DEFAULT '' COMMENT '修改人',
     change_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '修改时间',
     change_reason VARCHAR(500) DEFAULT NULL COMMENT '修改原因',
-    PRIMARY KEY (log_id)
+    PRIMARY KEY (log_id),
+    KEY idx_param_id (param_id),
+    KEY idx_param_code (param_code),
+    KEY idx_change_time (change_time)
 ) COMMENT='参数变更记录表';
 
 CREATE TABLE IF NOT EXISTS t_device_config (
@@ -86,29 +90,37 @@ CREATE TABLE IF NOT EXISTS t_device_config (
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     remark VARCHAR(500) DEFAULT NULL COMMENT '备注',
     PRIMARY KEY (device_id),
-    UNIQUE KEY uk_device_code (device_code)
+    UNIQUE KEY uk_device_code (device_code),
+    KEY idx_station_id (station_id),
+    KEY idx_device_endpoint (ip_address, udp_port)
 ) COMMENT='设备配置表';
 
+-- 设备状态表定位为历史快照表；最新状态优先使用 Redis 缓存，缓存缺失时按 device_id + report_time 查询本表最新一条。
 CREATE TABLE IF NOT EXISTS t_device_status (
     status_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '状态ID',
+    protocol_log_id BIGINT DEFAULT NULL COMMENT '来源协议日志ID，用于反查原始协议帧',
     device_id BIGINT NOT NULL COMMENT '设备ID',
     device_code VARCHAR(64) NOT NULL COMMENT '设备编号',
     device_name VARCHAR(100) DEFAULT NULL COMMENT '设备名称',
     azimuth DECIMAL(10,4) DEFAULT NULL COMMENT '方位角',
     elevation DECIMAL(10,4) DEFAULT NULL COMMENT '俯仰角',
     voltage DECIMAL(10,4) DEFAULT NULL COMMENT '工作电压',
-    work_params TEXT COMMENT '工作参数JSON',
+    work_params TEXT COMMENT '工作参数完整JSON；前端列表建议展示摘要，完整内容放详情，不建议等值检索',
     run_status VARCHAR(20) NOT NULL COMMENT '运行状态：NORMAL/ABNORMAL/OFFLINE',
     collect_time DATETIME DEFAULT NULL COMMENT '采集时间',
     report_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '上报时间',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (status_id),
+    KEY idx_protocol_log_id (protocol_log_id),
     KEY idx_device_id (device_id),
-    KEY idx_report_time (report_time)
+    KEY idx_report_time (report_time),
+    KEY idx_collect_time (collect_time),
+    KEY idx_device_report_time (device_id, report_time)
 ) COMMENT='设备状态表';
 
 CREATE TABLE IF NOT EXISTS t_alarm_log (
     alarm_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '告警ID',
+    protocol_log_id BIGINT DEFAULT NULL COMMENT '来源协议日志ID，用于反查原始协议帧',
     alarm_type VARCHAR(50) NOT NULL COMMENT '告警类型：DEVICE/TASK/SYSTEM/NETWORK/ILLEGAL',
     alarm_level VARCHAR(20) NOT NULL COMMENT '告警级别：INFO/WARN/ERROR/CRITICAL',
     alarm_desc VARCHAR(500) NOT NULL COMMENT '告警描述',
@@ -121,12 +133,13 @@ CREATE TABLE IF NOT EXISTS t_alarm_log (
     handle_result VARCHAR(500) DEFAULT NULL COMMENT '处理结果',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (alarm_id),
+    KEY idx_protocol_log_id (protocol_log_id),
     KEY idx_alarm_type (alarm_type),
     KEY idx_alarm_level (alarm_level),
     KEY idx_occur_time (occur_time),
+    KEY idx_handle_occur_time (handle_status, occur_time),
     KEY idx_handle_status (handle_status)
 ) COMMENT='告警日志表';
-
 
 -- 星历类型
 INSERT INTO sys_dict_type(dict_name, dict_type, status, create_by, create_time, remark)
@@ -148,7 +161,6 @@ INSERT INTO sys_dict_data(dict_sort, dict_label, dict_value, dict_type, css_clas
 SELECT 3, '12参数', 'PARAM12', 'xkd_ephemeris_type', '', 'warning', 'N', '0', 'admin', NOW(), '12参数星历'
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM sys_dict_data WHERE dict_type = 'xkd_ephemeris_type' AND dict_value = 'PARAM12');
-
 
 -- 系统参数类型
 INSERT INTO sys_dict_type(dict_name, dict_type, status, create_by, create_time, remark)
@@ -186,7 +198,6 @@ SELECT 6, '任务参数', 'TASK', 'xkd_param_type', '', 'danger', 'N', '0', 'adm
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM sys_dict_data WHERE dict_type = 'xkd_param_type' AND dict_value = 'TASK');
 
-
 -- 设备类型
 INSERT INTO sys_dict_type(dict_name, dict_type, status, create_by, create_time, remark)
 SELECT '设备类型', 'xkd_device_type', '0', 'admin', NOW(), 'XKD设备类型'
@@ -213,7 +224,6 @@ SELECT 4, '其他', 'OTHER', 'xkd_device_type', '', 'info', 'N', '0', 'admin', N
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM sys_dict_data WHERE dict_type = 'xkd_device_type' AND dict_value = 'OTHER');
 
-
 -- 设备运行状态
 INSERT INTO sys_dict_type(dict_name, dict_type, status, create_by, create_time, remark)
 SELECT '设备运行状态', 'xkd_run_status', '0', 'admin', NOW(), 'XKD设备运行状态'
@@ -234,7 +244,6 @@ INSERT INTO sys_dict_data(dict_sort, dict_label, dict_value, dict_type, css_clas
 SELECT 3, '离线', 'OFFLINE', 'xkd_run_status', '', 'info', 'N', '0', 'admin', NOW(), ''
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM sys_dict_data WHERE dict_type = 'xkd_run_status' AND dict_value = 'OFFLINE');
-
 
 -- 告警类型
 INSERT INTO sys_dict_type(dict_name, dict_type, status, create_by, create_time, remark)
@@ -267,7 +276,6 @@ SELECT 5, '非法操作', 'ILLEGAL', 'xkd_alarm_type', '', 'danger', 'N', '0', '
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM sys_dict_data WHERE dict_type = 'xkd_alarm_type' AND dict_value = 'ILLEGAL');
 
-
 -- 告警级别
 INSERT INTO sys_dict_type(dict_name, dict_type, status, create_by, create_time, remark)
 SELECT '告警级别', 'xkd_alarm_level', '0', 'admin', NOW(), 'XKD告警级别'
@@ -293,7 +301,6 @@ INSERT INTO sys_dict_data(dict_sort, dict_label, dict_value, dict_type, css_clas
 SELECT 4, '严重', 'CRITICAL', 'xkd_alarm_level', '', 'danger', 'N', '0', 'admin', NOW(), ''
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM sys_dict_data WHERE dict_type = 'xkd_alarm_level' AND dict_value = 'CRITICAL');
-
 
 -- 告警处理状态
 INSERT INTO sys_dict_type(dict_name, dict_type, status, create_by, create_time, remark)

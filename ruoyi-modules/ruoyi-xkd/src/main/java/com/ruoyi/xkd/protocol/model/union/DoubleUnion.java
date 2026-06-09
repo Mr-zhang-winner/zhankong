@@ -3,11 +3,14 @@ package com.ruoyi.xkd.protocol.model.union;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
+import lombok.Data;
+
 /**
  * 8字节双精度浮点数联合体
  * 对应C语言的 DOUBLE_UNION
  * 用于协议数据的字节序转换，采用大端序（Big Endian）
  */
+@Data
 public class DoubleUnion {
     /** 存储双精度浮点数值 */
     private double a;

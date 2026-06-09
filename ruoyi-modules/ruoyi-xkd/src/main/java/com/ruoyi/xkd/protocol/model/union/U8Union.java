@@ -1,10 +1,13 @@
 package com.ruoyi.xkd.protocol.model.union;
 
+import lombok.Data;
+
 /**
  * 1字节无符号整数联合体
  * 对应C语言的 U8_UNION
  * 用于协议数据的字节序转换
  */
+@Data
 public class U8Union {
     /** 存储无符号8位整数的值 */
     private int a;

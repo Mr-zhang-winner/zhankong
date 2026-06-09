@@ -4,6 +4,8 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
@@ -17,13 +19,18 @@ import com.ruoyi.xkd.protocol.model.FactoryParam;
 @Service
 public class AntennaFactoryAckService
 {
+    private static final Logger log = LoggerFactory.getLogger(AntennaFactoryAckService.class);
+
     private final AntennaParamCodec paramCodec;
+    private final AntennaProtocolLogPayloadService protocolLogPayloadService;
     private final SimpMessagingTemplate messagingTemplate;
 
     public AntennaFactoryAckService(AntennaParamCodec paramCodec,
+                                    AntennaProtocolLogPayloadService protocolLogPayloadService,
                                     SimpMessagingTemplate messagingTemplate)
     {
         this.paramCodec = paramCodec;
+        this.protocolLogPayloadService = protocolLogPayloadService;
         this.messagingTemplate = messagingTemplate;
     }
 
@@ -33,6 +40,7 @@ public class AntennaFactoryAckService
         FactoryParam factory = paramCodec.decodeFactoryParam(frame.getPayload());
 
         // 获取设备出厂信息
+        String manufacturerCode = factory.getManufacturerCode();
         String deviceName = factory.getStrDeviceName();
         String deviceOem = factory.getStrDeviceOem();
         String deviceSn = factory.getStrDeviceSn();
@@ -40,12 +48,8 @@ public class AntennaFactoryAckService
         String softVersion = factory.getStrSoftVersion();
         int deviceInfoValid = factory.getDeviceInfoValid();
 
-        System.out.println("设备名称: " + deviceName);
-        System.out.println("设备制造商: " + deviceOem);
-        System.out.println("设备序列号: " + deviceSn);
-        System.out.println("生产日期: " + deviceDate);
-        System.out.println("软件版本: " + softVersion);
-        System.out.println("信息有效性: " + (deviceInfoValid == 1 ? "有效" : "无效"));
+        log.info("天线厂家信息：manufacturerCode={}, deviceName={}, deviceOem={}, deviceSn={}, deviceDate={}, softVersion={}, valid={}",
+                manufacturerCode, deviceName, deviceOem, deviceSn, deviceDate, softVersion, deviceInfoValid == 1);
 
         // WebSocket 推送出厂信息解析结果
         ProtocolParseResult parseResult = new ProtocolParseResult();
@@ -57,10 +61,9 @@ public class AntennaFactoryAckService
         parseResult.setRemotePort(frame.getRemotePort());
         parseResult.setParseTime(new Date());
         parseResult.setCheckStatus("OK");
-        parseResult.setFrameHex("");
-        parseResult.setPayloadHex("");
         
         Map<String, Object> factoryParams = new HashMap<>();
+        factoryParams.put("manufacturerCode", manufacturerCode);
         factoryParams.put("deviceName", deviceName);
         factoryParams.put("deviceOem", deviceOem);
         factoryParams.put("deviceSn", deviceSn);
@@ -68,6 +71,8 @@ public class AntennaFactoryAckService
         factoryParams.put("softVersion", softVersion);
         factoryParams.put("deviceInfoValid", deviceInfoValid);
         parseResult.setParams(factoryParams);
+        protocolLogPayloadService.fillRawHex(frame, parseResult);
+        protocolLogPayloadService.updateReceivePayloadJson(frame, factoryParams);
         
         messagingTemplate.convertAndSend("/topic/antenna/factory", parseResult);
     }

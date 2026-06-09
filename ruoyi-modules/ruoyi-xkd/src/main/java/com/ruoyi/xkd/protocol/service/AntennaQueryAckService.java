@@ -1,8 +1,9 @@
 package com.ruoyi.xkd.protocol.service;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import com.alibaba.fastjson2.JSON;
@@ -19,117 +20,52 @@ import com.ruoyi.xkd.mapper.TAlarmLogMapper;
 import com.ruoyi.xkd.mapper.TDeviceStatusMapper;
 import com.ruoyi.xkd.protocol.codec.AntennaParamCodec;
 import com.ruoyi.xkd.protocol.constants.AntennaProtocolConstants;
+import com.ruoyi.xkd.protocol.model.AntennaDecodedParam;
 import com.ruoyi.xkd.protocol.model.AntennaFrame;
-import com.ruoyi.xkd.protocol.model.QueryParam;
+import com.ruoyi.xkd.service.DeviceStatusCacheService;
 
 /**
- * CMD_QUERY_ACK 0x83 查询响应处理
+ * CMD_QUERY_ACK 0x83 查询响应处理。
  */
 @Service
-public class AntennaQueryAckService
-{
+public class AntennaQueryAckService {
     private final AntennaParamCodec paramCodec;
     private final TDeviceStatusMapper tDeviceStatusMapper;
     private final TAlarmLogMapper tAlarmLogMapper;
+    private final AntennaProtocolLogPayloadService protocolLogPayloadService;
+    private final DeviceStatusCacheService deviceStatusCacheService;
     private final SimpMessagingTemplate messagingTemplate;
 
     public AntennaQueryAckService(AntennaParamCodec paramCodec,
                                   TDeviceStatusMapper tDeviceStatusMapper,
                                   TAlarmLogMapper tAlarmLogMapper,
-                                  SimpMessagingTemplate messagingTemplate)
-    {
+                                  AntennaProtocolLogPayloadService protocolLogPayloadService,
+                                  DeviceStatusCacheService deviceStatusCacheService,
+                                  SimpMessagingTemplate messagingTemplate) {
         this.paramCodec = paramCodec;
         this.tDeviceStatusMapper = tDeviceStatusMapper;
         this.tAlarmLogMapper = tAlarmLogMapper;
+        this.protocolLogPayloadService = protocolLogPayloadService;
+        this.deviceStatusCacheService = deviceStatusCacheService;
         this.messagingTemplate = messagingTemplate;
     }
 
-    public void handleQueryAck(AntennaFrame frame)
-    {
-        // 使用结构体解析查询响应
-        QueryParam params = paramCodec.decodeQueryParam(frame.getPayload());
+    public void handleQueryAck(AntennaFrame frame) {
+        Map<Integer, AntennaDecodedParam> params = paramCodec.decodeQueryParam(frame.getPayload());
+        Map<String, Object> workParams = paramCodec.toWorkParams(params);
 
         TDeviceStatus status = new TDeviceStatus();
-        Map<String, Object> workParams = new HashMap<>();
-        String runStatus = "NORMAL";
-        Integer antStatus = 0;
-        Integer antParStatus = 0;
+        applyAttitude(status, params);
 
-        // 从结构体中提取参数
-        if (params.getAntAttitudeT() != null && params.getAntAttitudeT().getKey() != 0) {
-            int azRaw = params.getAntAttitudeT().getAntAzimuth().getA();
-            int elRaw = params.getAntAttitudeT().getAntPitch().getA();
-            BigDecimal azimuth = BigDecimal.valueOf(azRaw).divide(BigDecimal.valueOf(100));
-            BigDecimal elevation = BigDecimal.valueOf(elRaw).divide(BigDecimal.valueOf(100));
-            status.setAzimuth(azimuth);
-            status.setElevation(elevation);
-            workParams.put("azimuth", azimuth);
-            workParams.put("elevation", elevation);
-        }
-
-        // KEY_ANT_STATUS (0x0A) 天线状态：0=正常，非0=异常
-        if (params.getAntStatusT() != null && params.getAntStatusT().getKey() != 0) {
-            antStatus = params.getAntStatusT().getAntStatus();
-            workParams.put("antStatus", antStatus);
-        }
-
-        if (params.getAntTempT() != null && params.getAntTempT().getKey() != 0) {
-            BigDecimal temperature = BigDecimal.valueOf(params.getAntTempT().getAntTemp().getA())
-                    .divide(BigDecimal.valueOf(100));
-            workParams.put("temperature", temperature);
-        }
-
-        if (params.getAntPsrpT() != null && params.getAntPsrpT().getKey() != 0) {
-            int rsrp = params.getAntPsrpT().getAntPsrp().getA();
-            workParams.put("rsrp", rsrp);
-        }
-
-        if (params.getAntSatIdT() != null && params.getAntSatIdT().getKey() != 0) {
-            workParams.put("satNo", params.getAntSatIdT().getSatId().getA());
-        }
-
-        if (params.getAntTxFreqT() != null && params.getAntTxFreqT().getKey() != 0) {
-            workParams.put("txFreq", params.getAntTxFreqT().getAntTxFreq().getA());
-        }
-
-        if (params.getAntRxFreqT() != null && params.getAntRxFreqT().getKey() != 0) {
-            workParams.put("rxFreq", params.getAntRxFreqT().getAntRxFreq().getA());
-        }
-
-        if (params.getAntBucDecayT() != null && params.getAntBucDecayT().getKey() != 0) {
-            BigDecimal bucDecay = BigDecimal.valueOf(params.getAntBucDecayT().getAntBucDecay().getA())
-                    .divide(BigDecimal.valueOf(100));
-            workParams.put("bucDecay", bucDecay);
-        }
-
-        if (params.getAntBdcDecayT() != null && params.getAntBdcDecayT().getKey() != 0) {
-            BigDecimal bdcDecay = BigDecimal.valueOf(params.getAntBdcDecayT().getAntBdcDecay().getA())
-                    .divide(BigDecimal.valueOf(100));
-            workParams.put("bdcDecay", bdcDecay);
-        }
-
-        if (params.getAntModeT() != null && params.getAntModeT().getKey() != 0) {
-            workParams.put("antMode", params.getAntModeT().getAntMode().getA());
-        }
-
-        if (params.getAntTxPolT() != null && params.getAntTxPolT().getKey() != 0) {
-            workParams.put("txPol", params.getAntTxPolT().getAntTxPol());
-        }
-
-        if (params.getAntRxPolT() != null && params.getAntRxPolT().getKey() != 0) {
-            workParams.put("rxPol", params.getAntRxPolT().getAntRxPol());
-        }
-
-        // 正确的告警判断逻辑：antStatus 为天线状态，非 0 才告警
-        if (antStatus != 0) {
-            runStatus = "ABNORMAL";
-        }
+        List<String> alarmDescriptions = collectAbnormalDescriptions(params);
+        String runStatus = alarmDescriptions.isEmpty() ? "NORMAL" : "ABNORMAL";
 
         if (frame.getDeviceId() == null) {
             throw new RuntimeException("设备ID为空，无法写入设备状态");
         }
 
         status.setDeviceId(frame.getDeviceId());
+        status.setProtocolLogId(frame.getProtocolLogId());
         status.setDeviceCode(frame.getDeviceCode());
         status.setDeviceName(frame.getDeviceName());
         status.setRunStatus(runStatus);
@@ -139,12 +75,11 @@ public class AntennaQueryAckService
         status.setCreateTime(DateUtils.getNowDate());
 
         tDeviceStatusMapper.insertTDeviceStatus(status);
+        deviceStatusCacheService.cacheLatestStatus(status);
 
-        // WebSocket 推送设备状态更新
         WebSocketMessage message = new WebSocketMessage("DEVICE_STATUS_UPDATE", new DeviceStatusPushDTO(status));
         messagingTemplate.convertAndSend("/topic/antenna/status", message);
 
-        // WebSocket 推送协议解析结果
         ProtocolParseResult parseResult = new ProtocolParseResult();
         parseResult.setCmdCode(String.format("0x%02X", AntennaProtocolConstants.CMD_QUERY_ACK));
         parseResult.setCmdName("CMD_QUERY_ACK");
@@ -155,18 +90,59 @@ public class AntennaQueryAckService
         parseResult.setParams(workParams);
         parseResult.setParseTime(new Date());
         parseResult.setCheckStatus("OK");
-        parseResult.setFrameHex("");
-        parseResult.setPayloadHex("");
+        protocolLogPayloadService.fillRawHex(frame, parseResult);
+        protocolLogPayloadService.updateReceivePayloadJson(frame, workParams);
         messagingTemplate.convertAndSend("/topic/antenna/parse", parseResult);
 
-        if ("ABNORMAL".equals(runStatus)) {
-            insertDeviceAlarm(frame.getDeviceCode(), "天线状态异常，antStatus=" + antStatus);
+        if (!alarmDescriptions.isEmpty()) {
+            insertDeviceAlarm(frame.getProtocolLogId(), frame.getDeviceCode(), String.join("；", alarmDescriptions));
         }
     }
 
-    private void insertDeviceAlarm(String deviceCode, String desc)
-    {
+    private void applyAttitude(TDeviceStatus status, Map<Integer, AntennaDecodedParam> params) {
+        AntennaDecodedParam angle = params.get(AntennaProtocolConstants.KEY_ANT_ANGLE);
+        if (angle != null && angle.getValue() instanceof Map) {
+            Map<?, ?> attitude = (Map<?, ?>) angle.getValue();
+            status.setAzimuth(toBigDecimal(attitude.get("azimuth")));
+            status.setElevation(toBigDecimal(attitude.get("elevation")));
+            return;
+        }
+
+        AntennaDecodedParam workStatus = params.get(AntennaProtocolConstants.KEY_ANT_WORK_STATUS);
+        if (workStatus != null && workStatus.getValue() instanceof Map) {
+            Map<?, ?> attitude = (Map<?, ?>) workStatus.getValue();
+            status.setAzimuth(toBigDecimal(attitude.get("azimuth")));
+            status.setElevation(toBigDecimal(attitude.get("elevation")));
+        }
+    }
+
+    private List<String> collectAbnormalDescriptions(Map<Integer, AntennaDecodedParam> params) {
+        List<String> descriptions = new ArrayList<>();
+        for (AntennaDecodedParam param : params.values()) {
+            if (Boolean.FALSE.equals(param.getNormal())) {
+                descriptions.add(param.getName() + ":" + param.getDisplayValue()
+                        + "(key=" + String.format("0x%02X", param.getKey()) + ")");
+            }
+        }
+        return descriptions;
+    }
+
+    private BigDecimal toBigDecimal(Object value) {
+        if (value instanceof BigDecimal) {
+            return (BigDecimal) value;
+        }
+        if (value instanceof Number) {
+            return BigDecimal.valueOf(((Number) value).doubleValue());
+        }
+        if (value != null) {
+            return new BigDecimal(String.valueOf(value));
+        }
+        return null;
+    }
+
+    private void insertDeviceAlarm(Long protocolLogId, String deviceCode, String desc) {
         TAlarmLog alarm = new TAlarmLog();
+        alarm.setProtocolLogId(protocolLogId);
         alarm.setAlarmType("DEVICE");
         alarm.setAlarmLevel("ERROR");
         alarm.setAlarmDesc(desc);

@@ -1,5 +1,6 @@
 package com.ruoyi.xkd.protocol.service;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,11 +46,12 @@ public class AntennaProtocolSendService
     {
         byte[] frame = frameCodec.encode(cmd, payload);
 
-        TDeviceControlLog log = buildControlLog(deviceCode, cmd, payload, frame);
-        tDeviceControlLogMapper.insertTDeviceControlLog(log);
-
         TAntennaProtocolLog protocolLog = buildSendProtocolLog(deviceCode, ip, port, cmd, payload, frame);
         antennaProtocolLogService.insertTAntennaProtocolLog(protocolLog);
+
+        TDeviceControlLog controlLog = buildControlLog(deviceCode, cmd, payload, frame);
+        controlLog.setSendProtocolLogId(protocolLog.getLogId());
+        tDeviceControlLogMapper.insertTDeviceControlLog(controlLog);
 
         try
         {
@@ -57,9 +59,9 @@ public class AntennaProtocolSendService
         }
         catch (Exception e)
         {
-            log.setSendStatus("FAILED");
-            log.setErrorMsg(e.getMessage());
-            tDeviceControlLogMapper.updateTDeviceControlLog(log);
+            controlLog.setSendStatus("FAILED");
+            controlLog.setErrorMsg(e.getMessage());
+            tDeviceControlLogMapper.updateTDeviceControlLog(controlLog);
 
             throw new RuntimeException("发送天线协议命令失败：" + e.getMessage(), e);
         }
@@ -123,10 +125,14 @@ public class AntennaProtocolSendService
         }
 
         log.setCommandType(cmdName(cmd));
-        log.setCommandKey(firstCommandKey(payload));
+        log.setCommandKey(commandKeys(cmd, payload));
 
         Map<String, Object> commandContent = new HashMap<>();
         commandContent.put("payloadHex", ByteCodec.toHex(payload));
+        if (cmd == AntennaProtocolConstants.CMD_SET && payload != null && payload.length > 0)
+        {
+            commandContent.put("params", splitSetPayload(payload));
+        }
         log.setCommandContent(JSON.toJSONString(commandContent));
 
         log.setCmdCode(toHex(cmd));
@@ -137,6 +143,33 @@ public class AntennaProtocolSendService
         log.setCreateTime(DateUtils.getNowDate());
 
         return log;
+    }
+
+    private List<SetParamLogItem> splitSetPayload(byte[] payload)
+    {
+        List<SetParamLogItem> items = new ArrayList<>();
+        int offset = 0;
+        while (offset < payload.length)
+        {
+            if (offset + 2 > payload.length)
+            {
+                throw new IllegalArgumentException("参数设置 payload 尾部缺少 Key/Len，offset=" + offset);
+            }
+
+            int key = payload[offset] & 0xFF;
+            int len = payload[offset + 1] & 0xFF;
+            int valueOffset = offset + 2;
+            if (valueOffset + len > payload.length)
+            {
+                throw new IllegalArgumentException("参数设置 payload 长度越界，key=" + toHex(key) + ", len=" + len);
+            }
+
+            byte[] value = new byte[len];
+            System.arraycopy(payload, valueOffset, value, 0, len);
+            items.add(new SetParamLogItem(key, len, value));
+            offset = valueOffset + len;
+        }
+        return items;
     }
 
     private TDeviceConfig findDeviceConfig(String deviceCode)
@@ -159,14 +192,29 @@ public class AntennaProtocolSendService
         return null;
     }
 
-    private String firstCommandKey(byte[] payload)
+    private String commandKeys(int cmd, byte[] payload)
     {
         if (payload == null || payload.length == 0)
         {
             return null;
         }
 
-        return toHex(payload[0] & 0xFF);
+        if (cmd != AntennaProtocolConstants.CMD_SET)
+        {
+            return toHex(payload[0] & 0xFF);
+        }
+
+        List<SetParamLogItem> items = splitSetPayload(payload);
+        StringBuilder sb = new StringBuilder();
+        for (SetParamLogItem item : items)
+        {
+            if (sb.length() > 0)
+            {
+                sb.append(",");
+            }
+            sb.append(toHex(item.getKey()));
+        }
+        return sb.toString();
     }
 
     private String toHex(int value)
@@ -198,6 +246,35 @@ public class AntennaProtocolSendService
         }
 
         return "CMD_" + toHex(cmd);
+    }
+
+    private static class SetParamLogItem
+    {
+        private final int key;
+        private final int len;
+        private final byte[] value;
+
+        private SetParamLogItem(int key, int len, byte[] value)
+        {
+            this.key = key;
+            this.len = len;
+            this.value = value;
+        }
+
+        public int getKey()
+        {
+            return key;
+        }
+
+        public int getLen()
+        {
+            return len;
+        }
+
+        public byte[] getValue()
+        {
+            return value;
+        }
     }
 
     private TAntennaProtocolLog buildSendProtocolLog(String deviceCode, String ip, Integer port, int cmd, byte[] payload, byte[] frame)

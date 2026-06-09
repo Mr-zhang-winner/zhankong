@@ -20,6 +20,14 @@ public interface TDeviceStatusMapper
     public TDeviceStatus selectTDeviceStatusByStatusId(Long statusId);
 
     /**
+     * 查询设备最新状态
+     *
+     * @param deviceId 设备ID
+     * @return 设备最新状态
+     */
+    public TDeviceStatus selectLatestTDeviceStatusByDeviceId(Long deviceId);
+
+    /**
      * 查询设备状态列表
      * 
      * @param tDeviceStatus 设备状态

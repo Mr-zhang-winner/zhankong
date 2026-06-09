@@ -9,6 +9,14 @@
           @keyup.enter.native="handleQuery"
         />
       </el-form-item>
+      <el-form-item label="来源日志" prop="protocolLogId">
+        <el-input
+          v-model="queryParams.protocolLogId"
+          placeholder="请输入协议日志ID"
+          clearable
+          @keyup.enter.native="handleQuery"
+        />
+      </el-form-item>
       <el-form-item label="设备编号" prop="deviceCode">
         <el-input
           v-model="queryParams.deviceCode"
@@ -61,18 +69,22 @@
       </el-form-item>
       <el-form-item label="采集时间" prop="collectTime">
         <el-date-picker clearable
-          v-model="queryParams.collectTime"
-          type="date"
+          v-model="collectTimeRange"
+          type="daterange"
           value-format="yyyy-MM-dd"
-          placeholder="请选择采集时间">
+          range-separator="-"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期">
         </el-date-picker>
       </el-form-item>
       <el-form-item label="上报时间" prop="reportTime">
         <el-date-picker clearable
-          v-model="queryParams.reportTime"
-          type="date"
+          v-model="reportTimeRange"
+          type="daterange"
           value-format="yyyy-MM-dd"
-          placeholder="请选择上报时间">
+          range-separator="-"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期">
         </el-date-picker>
       </el-form-item>
       <el-form-item>
@@ -130,13 +142,14 @@
     <el-table v-loading="loading" :data="deviceStatusList" @selection-change="handleSelectionChange">
       <el-table-column type="selection" width="55" align="center" />
       <el-table-column label="状态ID" align="center" prop="statusId" />
+      <el-table-column label="来源日志ID" align="center" prop="protocolLogId" />
       <el-table-column label="设备ID" align="center" prop="deviceId" />
       <el-table-column label="设备编号" align="center" prop="deviceCode" />
       <el-table-column label="设备名称" align="center" prop="deviceName" />
       <el-table-column label="方位角" align="center" prop="azimuth" />
       <el-table-column label="俯仰角" align="center" prop="elevation" />
       <el-table-column label="工作电压" align="center" prop="voltage" />
-      <el-table-column label="工作参数JSON" align="center" prop="workParams" />
+      <el-table-column label="工作参数JSON" align="center" prop="workParams" show-overflow-tooltip />
       <el-table-column label="运行状态：NORMAL/ABNORMAL/OFFLINE" align="center" prop="runStatus">
         <template slot-scope="scope">
           <dict-tag :options="dict.type.xkd_run_status" :value="scope.row.runStatus"/>
@@ -144,12 +157,12 @@
       </el-table-column>
       <el-table-column label="采集时间" align="center" prop="collectTime" width="180">
         <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.collectTime, '{y}-{m}-{d}') }}</span>
+          <span>{{ parseTime(scope.row.collectTime, '{y}-{m}-{d} {h}:{i}:{s}') }}</span>
         </template>
       </el-table-column>
       <el-table-column label="上报时间" align="center" prop="reportTime" width="180">
         <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.reportTime, '{y}-{m}-{d}') }}</span>
+          <span>{{ parseTime(scope.row.reportTime, '{y}-{m}-{d} {h}:{i}:{s}') }}</span>
         </template>
       </el-table-column>
       <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
@@ -184,6 +197,11 @@
     <el-dialog :title="title" :visible.sync="open" width="500px" append-to-body>
       <el-form ref="form" :model="form" :rules="rules" label-width="100px">
         <el-row>
+          <el-col :span="24">
+            <el-form-item label="来源日志ID" prop="protocolLogId">
+              <el-input v-model="form.protocolLogId" placeholder="请输入来源协议日志ID" />
+            </el-form-item>
+          </el-col>
           <el-col :span="24">
             <el-form-item label="设备ID" prop="deviceId">
               <el-input v-model="form.deviceId" placeholder="请输入设备ID" />
@@ -234,8 +252,8 @@
             <el-form-item label="采集时间" prop="collectTime">
               <el-date-picker clearable
                 v-model="form.collectTime"
-                type="date"
-                value-format="yyyy-MM-dd"
+                type="datetime"
+                value-format="yyyy-MM-dd HH:mm:ss"
                 placeholder="请选择采集时间">
               </el-date-picker>
             </el-form-item>
@@ -244,8 +262,8 @@
             <el-form-item label="上报时间" prop="reportTime">
               <el-date-picker clearable
                 v-model="form.reportTime"
-                type="date"
-                value-format="yyyy-MM-dd"
+                type="datetime"
+                value-format="yyyy-MM-dd HH:mm:ss"
                 placeholder="请选择上报时间">
               </el-date-picker>
             </el-form-item>
@@ -283,6 +301,10 @@ export default {
       total: 0,
       // 设备状态表格数据
       deviceStatusList: [],
+      // 采集时间范围
+      collectTimeRange: [],
+      // 上报时间范围
+      reportTimeRange: [],
       // 弹出层标题
       title: "",
       // 是否显示弹出层
@@ -291,16 +313,14 @@ export default {
       queryParams: {
         pageNum: 1,
         pageSize: 10,
+        protocolLogId: null,
         deviceId: null,
         deviceCode: null,
         deviceName: null,
         azimuth: null,
         elevation: null,
         voltage: null,
-        workParams: null,
         runStatus: null,
-        collectTime: null,
-        reportTime: null,
       },
       // 表单参数
       form: {},
@@ -344,7 +364,8 @@ export default {
     /** 查询设备状态列表 */
     getList() {
       this.loading = true
-      listDeviceStatus(this.queryParams).then(response => {
+      const query = this.addDateRange(this.queryParams, this.collectTimeRange, 'CollectTime')
+      listDeviceStatus(this.addDateRange(query, this.reportTimeRange, 'ReportTime')).then(response => {
         this.deviceStatusList = response.rows
         this.total = response.total
         this.loading = false
@@ -359,6 +380,7 @@ export default {
     reset() {
       this.form = {
         statusId: null,
+        protocolLogId: null,
         deviceId: null,
         deviceCode: null,
         deviceName: null,
@@ -380,6 +402,8 @@ export default {
     },
     /** 重置按钮操作 */
     resetQuery() {
+      this.collectTimeRange = []
+      this.reportTimeRange = []
       this.resetForm("queryForm")
       this.handleQuery()
     },
@@ -437,8 +461,9 @@ export default {
     },
     /** 导出按钮操作 */
     handleExport() {
+      const query = this.addDateRange(this.queryParams, this.collectTimeRange, 'CollectTime')
       this.download('xkd/deviceStatus/export', {
-        ...this.queryParams
+        ...this.addDateRange(query, this.reportTimeRange, 'ReportTime')
       }, `deviceStatus_${new Date().getTime()}.xlsx`)
     }
   }

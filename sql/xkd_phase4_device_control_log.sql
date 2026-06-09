@@ -1,7 +1,9 @@
+-- ACK 回填按 device_code + command_key + send_status + send_time 匹配最近等待中的控制记录，避免误回填旧命令。
 CREATE TABLE IF NOT EXISTS t_device_control_log (
     control_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '控制ID',
     device_id BIGINT DEFAULT NULL COMMENT '设备ID',
     device_code VARCHAR(64) NOT NULL COMMENT '设备编号',
+    send_protocol_log_id BIGINT DEFAULT NULL COMMENT '发送来源协议日志ID',
     command_type VARCHAR(50) NOT NULL COMMENT '命令类型',
     command_key VARCHAR(50) DEFAULT NULL COMMENT '协议KEY',
     command_content TEXT COMMENT '命令内容JSON',
@@ -18,7 +20,10 @@ CREATE TABLE IF NOT EXISTS t_device_control_log (
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (control_id),
     KEY idx_device_code (device_code),
+    KEY idx_send_protocol_log_id (send_protocol_log_id),
     KEY idx_command_type (command_type),
     KEY idx_send_time (send_time),
-    KEY idx_send_status (send_status)
+    KEY idx_send_status (send_status),
+    KEY idx_cmd_status_time (cmd_code, send_status, send_time),
+    KEY idx_ack_match (device_code, command_key, send_status, send_time)
 ) COMMENT='设备控制日志表';

@@ -25,6 +25,20 @@ public class AntennaProtocolController extends BaseController
         this.sendService = sendService;
     }
 
+    @PostMapping("/antenna/set/params")
+    public AjaxResult setParams(@RequestBody Map<String, Object> body)
+    {
+        String deviceCode = String.valueOf(body.get("deviceCode"));
+        String ip = String.valueOf(body.get("ip"));
+        Integer port = Integer.valueOf(String.valueOf(body.get("port")));
+
+        byte[] payload = commandBuildService.buildSetPayload(body);
+
+        sendService.send(deviceCode, ip, port, AntennaProtocolConstants.CMD_SET, payload);
+
+        return success("参数设置命令已发送");
+    }
+
     @PostMapping("/antenna/set/bucDecay")
     public AjaxResult setBucDecay(@RequestBody Map<String, Object> body)
     {

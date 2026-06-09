@@ -1,10 +1,13 @@
 package com.ruoyi.xkd.protocol.model.union;
 
+import lombok.Data;
+
 /**
  * 2字节无符号整数联合体
  * 对应C语言的 U16_UNION
  * 用于协议数据的字节序转换，采用大端序（Big Endian）
  */
+@Data
 public class U16Union {
     /** 存储无符号16位整数的值 */
     private int a;

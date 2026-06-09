@@ -1,10 +1,13 @@
 package com.ruoyi.xkd.protocol.model.union;
 
+import lombok.Data;
+
 /**
  * 4字节有符号整数联合体
  * 对应C语言的 S32_UNION
  * 用于协议数据的字节序转换，采用大端序（Big Endian）
  */
+@Data
 public class S32Union {
     /** 存储有符号32位整数的值 */
     private int a;

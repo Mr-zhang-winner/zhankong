@@ -6,6 +6,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     
     <resultMap type="TDeviceStatus" id="TDeviceStatusResult">
         <result property="statusId"    column="status_id"    />
+        <result property="protocolLogId"    column="protocol_log_id"    />
         <result property="deviceId"    column="device_id"    />
         <result property="deviceCode"    column="device_code"    />
         <result property="deviceName"    column="device_name"    />
@@ -20,7 +21,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectTDeviceStatusVo">
-        select status_id, device_id, device_code, device_name, azimuth, elevation, voltage, work_params, run_status, collect_time, report_time, create_time from t_device_status
+        select status_id, protocol_log_id, device_id, device_code, device_name, azimuth, elevation, voltage, work_params, run_status, collect_time, report_time, create_time from t_device_status
     </sql>
 
     <select id="selectTDeviceStatusList" parameterType="TDeviceStatus" resultMap="TDeviceStatusResult">
@@ -32,10 +33,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="azimuth != null "> and azimuth = #{azimuth}</if>
             <if test="elevation != null "> and elevation = #{elevation}</if>
             <if test="voltage != null "> and voltage = #{voltage}</if>
-            <if test="workParams != null  and workParams != ''"> and work_params = #{workParams}</if>
             <if test="runStatus != null  and runStatus != ''"> and run_status = #{runStatus}</if>
-            <if test="collectTime != null "> and collect_time = #{collectTime}</if>
-            <if test="reportTime != null "> and report_time = #{reportTime}</if>
+            <if test="protocolLogId != null "> and protocol_log_id = #{protocolLogId}</if>
+            <if test="params.beginCollectTime != null and params.beginCollectTime != ''"> and collect_time &gt;= #{params.beginCollectTime}</if>
+            <if test="params.endCollectTime != null and params.endCollectTime != ''"> and collect_time &lt; date_add(#{params.endCollectTime}, interval 1 day)</if>
+            <if test="params.beginReportTime != null and params.beginReportTime != ''"> and report_time &gt;= #{params.beginReportTime}</if>
+            <if test="params.endReportTime != null and params.endReportTime != ''"> and report_time &lt; date_add(#{params.endReportTime}, interval 1 day)</if>
         </where>
     </select>
     
@@ -44,9 +47,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where status_id = #{statusId}
     </select>
 
+    <select id="selectLatestTDeviceStatusByDeviceId" parameterType="Long" resultMap="TDeviceStatusResult">
+        <include refid="selectTDeviceStatusVo"/>
+        where device_id = #{deviceId}
+        order by report_time desc, status_id desc
+        limit 1
+    </select>
+
     <insert id="insertTDeviceStatus" parameterType="TDeviceStatus" useGeneratedKeys="true" keyProperty="statusId">
         insert into t_device_status
         <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="protocolLogId != null">protocol_log_id,</if>
             <if test="deviceId != null">device_id,</if>
             <if test="deviceCode != null and deviceCode != ''">device_code,</if>
             <if test="deviceName != null">device_name,</if>
@@ -58,8 +69,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="collectTime != null">collect_time,</if>
             <if test="reportTime != null">report_time,</if>
             <if test="createTime != null">create_time,</if>
-         </trim>
+        </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="protocolLogId != null">#{protocolLogId},</if>
             <if test="deviceId != null">#{deviceId},</if>
             <if test="deviceCode != null and deviceCode != ''">#{deviceCode},</if>
             <if test="deviceName != null">#{deviceName},</if>
@@ -77,6 +89,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <update id="updateTDeviceStatus" parameterType="TDeviceStatus">
         update t_device_status
         <trim prefix="SET" suffixOverrides=",">
+            <if test="protocolLogId != null">protocol_log_id = #{protocolLogId},</if>
             <if test="deviceId != null">device_id = #{deviceId},</if>
             <if test="deviceCode != null and deviceCode != ''">device_code = #{deviceCode},</if>
             <if test="deviceName != null">device_name = #{deviceName},</if>

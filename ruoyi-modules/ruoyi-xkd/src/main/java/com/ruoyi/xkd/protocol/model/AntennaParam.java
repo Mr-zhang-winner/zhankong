@@ -1,5 +1,8 @@
 package com.ruoyi.xkd.protocol.model;
 
+import lombok.Data;
+
+@Data
 public class AntennaParam
 {
     private int key;
@@ -14,13 +17,4 @@ public class AntennaParam
         this.len = len;
         this.value = value;
     }
-
-    public int getKey() { return key; }
-    public void setKey(int key) { this.key = key; }
-
-    public int getLen() { return len; }
-    public void setLen(int len) { this.len = len; }
-
-    public byte[] getValue() { return value; }
-    public void setValue(byte[] value) { this.value = value; }
 }

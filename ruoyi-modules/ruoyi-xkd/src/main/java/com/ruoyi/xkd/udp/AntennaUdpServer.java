@@ -89,7 +89,7 @@ public class AntennaUdpServer
                     frame.setDeviceCode(deviceConfig.getDeviceCode());
                     frame.setDeviceName(deviceConfig.getDeviceName());
 
-                    writeReceiveProtocolLog(frame, deviceConfig);
+                    frame.setProtocolLogId(writeReceiveProtocolLog(frame, deviceConfig));
 
                     dispatchService.dispatch(frame);
                 }
@@ -169,7 +169,7 @@ public class AntennaUdpServer
         }
     }
 
-    private void writeReceiveProtocolLog(AntennaFrame frame, TDeviceConfig deviceConfig)
+    private Long writeReceiveProtocolLog(AntennaFrame frame, TDeviceConfig deviceConfig)
     {
         try
         {
@@ -196,10 +196,12 @@ public class AntennaUdpServer
             logEntry.setCreateTime(DateUtils.getNowDate());
 
             antennaProtocolLogService.insertTAntennaProtocolLog(logEntry);
+            return logEntry.getLogId();
         }
         catch (Exception e)
         {
             log.error("写入接收协议日志失败", e);
+            return null;
         }
     }
 

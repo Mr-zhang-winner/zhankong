@@ -30,6 +30,8 @@ public class AntennaAckService
     
     /** 设备控制日志数据访问层 */
     private final TDeviceControlLogMapper tDeviceControlLogMapper;
+
+    private final AntennaProtocolLogPayloadService protocolLogPayloadService;
     
     /** WebSocket消息推送模板 */
     private final SimpMessagingTemplate messagingTemplate;
@@ -42,10 +44,12 @@ public class AntennaAckService
      */
     public AntennaAckService(AntennaAckCodec ackCodec,
                              TDeviceControlLogMapper tDeviceControlLogMapper,
+                             AntennaProtocolLogPayloadService protocolLogPayloadService,
                              SimpMessagingTemplate messagingTemplate)
     {
         this.ackCodec = ackCodec;
         this.tDeviceControlLogMapper = tDeviceControlLogMapper;
+        this.protocolLogPayloadService = protocolLogPayloadService;
         this.messagingTemplate = messagingTemplate;
     }
 
@@ -60,55 +64,52 @@ public class AntennaAckService
         // 解码ACK payload，获取每个参数的设置结果
         List<AntennaAckItem> items = ackCodec.decodeSetAck(frame.getPayload());
 
-        // 遍历每个ACK项，更新对应的控制日志
+        boolean success = true;
         for (AntennaAckItem item : items)
         {
-            // 将状态码转换为可读的状态名称
             item.setStatusName(ackStatusName(item.getStatus()));
-
-            // 获取参数KEY（如 0x02、0x04）
-            String commandKey = String.format("0x%02X", item.getKey());
-
-            // 根据设备编号和命令KEY查找最近的待更新控制日志
-            TDeviceControlLog log = tDeviceControlLogMapper.selectLatestControlLogByDeviceAndKey(
-                    frame.getDeviceCode(),
-                    commandKey
-            );
-
-            // 如果未找到对应的控制日志，跳过该项
-            if (log == null)
+            if (item.getStatus() != AntennaProtocolConstants.PARAM_SET_OK
+                    && item.getStatus() != AntennaProtocolConstants.PARAM_SET_RECEIVED)
             {
-                continue;
+                success = false;
             }
+        }
 
-            // 更新ACK相关信息
+        TDeviceControlLog log = tDeviceControlLogMapper.selectLatestControlLogByDeviceAndCmd(
+                frame.getDeviceCode(),
+                String.format("0x%02X", AntennaProtocolConstants.CMD_SET)
+        );
+
+        // 兼容历史上按单个 KEY 写入的控制日志。
+        if (log == null && !items.isEmpty() && items.get(0).getKey() != null)
+        {
+            log = tDeviceControlLogMapper.selectLatestControlLogByDeviceAndKey(
+                    frame.getDeviceCode(),
+                    String.format("0x%02X", items.get(0).getKey())
+            );
+        }
+
+        if (log != null)
+        {
             log.setAckCmd(String.format("0x%02X", frame.getCmd()));  // ACK命令字
-            log.setAckStatus(item.getStatusName());                  // ACK状态名称
+            log.setAckStatus(success ? "成功" : "失败");
 
-            // 构建ACK内容JSON
             Map<String, Object> ackContent = new HashMap<>();
-            ackContent.put("key", commandKey);                       // 参数KEY
-            ackContent.put("status", String.format("0x%02X", item.getStatus()));  // 状态码
-            ackContent.put("statusName", item.getStatusName());      // 状态名称
+            ackContent.put("items", items);
+            ackContent.put("result", success ? "SUCCESS" : "FAILED");
+            log.setAckContent(JSON.toJSONString(ackContent));
+            log.setAckTime(DateUtils.getNowDate());
 
-            log.setAckContent(JSON.toJSONString(ackContent));  // 保存ACK内容为JSON字符串
-            log.setAckTime(DateUtils.getNowDate());            // 记录ACK时间
-
-            // 根据ACK状态更新发送状态
-            if (item.getStatus() == AntennaProtocolConstants.PARAM_SET_OK
-                    || item.getStatus() == AntennaProtocolConstants.PARAM_SET_RECEIVED)
+            if (success)
             {
-                // 设置成功或正常接收
                 log.setSendStatus("SUCCESS");
             }
             else
             {
-                // 设置失败，记录错误信息
                 log.setSendStatus("FAILED");
-                log.setErrorMsg(item.getStatusName());
+                log.setErrorMsg(failedStatusNames(items));
             }
 
-            // 更新数据库记录
             tDeviceControlLogMapper.updateTDeviceControlLog(log);
         }
 
@@ -122,13 +123,34 @@ public class AntennaAckService
         parseResult.setRemotePort(frame.getRemotePort());
         parseResult.setParseTime(DateUtils.getNowDate());
         parseResult.setCheckStatus("OK");
-        parseResult.setFrameHex("");
-        parseResult.setPayloadHex("");
+        protocolLogPayloadService.fillRawHex(frame, parseResult);
         // 构建ACK参数Map
         Map<String, Object> ackParams = new HashMap<>();
         ackParams.put("items", items);
         parseResult.setParams(ackParams);
+        protocolLogPayloadService.updateReceivePayloadJson(frame, ackParams);
         messagingTemplate.convertAndSend("/topic/antenna/ack", parseResult);
+    }
+
+    private String failedStatusNames(List<AntennaAckItem> items)
+    {
+        List<String> names = new java.util.ArrayList<>();
+        for (AntennaAckItem item : items)
+        {
+            if (item.getStatus() != AntennaProtocolConstants.PARAM_SET_OK
+                    && item.getStatus() != AntennaProtocolConstants.PARAM_SET_RECEIVED)
+            {
+                if (item.getKey() == null)
+                {
+                    names.add(item.getStatusName());
+                }
+                else
+                {
+                    names.add(String.format("0x%02X:%s", item.getKey(), item.getStatusName()));
+                }
+            }
+        }
+        return String.join("；", names);
     }
 
     /**

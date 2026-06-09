@@ -26,6 +26,10 @@ public class TDeviceStatus extends BaseEntity
     /** 状态ID */
     private Long statusId;
 
+    /** 来源协议日志ID */
+    @Excel(name = "来源协议日志ID")
+    private Long protocolLogId;
+
     /** 设备ID */
     @Excel(name = "设备ID")
     private Long deviceId;

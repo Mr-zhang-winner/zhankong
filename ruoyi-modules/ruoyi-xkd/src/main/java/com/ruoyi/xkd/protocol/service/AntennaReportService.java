@@ -2,7 +2,6 @@ package com.ruoyi.xkd.protocol.service;
 
 import java.util.Date;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 import com.alibaba.fastjson2.JSON;
@@ -22,7 +21,7 @@ import com.ruoyi.xkd.protocol.codec.AntennaParamCodec;
 import com.ruoyi.xkd.protocol.codec.ByteCodec;
 import com.ruoyi.xkd.protocol.constants.AntennaProtocolConstants;
 import com.ruoyi.xkd.protocol.model.AntennaFrame;
-import com.ruoyi.xkd.protocol.model.AntennaParam;
+import com.ruoyi.xkd.service.DeviceStatusCacheService;
 import com.ruoyi.xkd.service.ITAntennaProtocolLogService;
 import com.ruoyi.xkd.udp.AntennaUdpClient;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -45,6 +44,10 @@ public class AntennaReportService
 
     private final ITAntennaProtocolLogService antennaProtocolLogService;
 
+    private final AntennaProtocolLogPayloadService protocolLogPayloadService;
+
+    private final DeviceStatusCacheService deviceStatusCacheService;
+
     private final SimpMessagingTemplate messagingTemplate;
 
     public AntennaReportService(AntennaParamCodec paramCodec,
@@ -53,6 +56,8 @@ public class AntennaReportService
                                 TDeviceStatusMapper tDeviceStatusMapper,
                                 TAlarmLogMapper tAlarmLogMapper,
                                 ITAntennaProtocolLogService antennaProtocolLogService,
+                                AntennaProtocolLogPayloadService protocolLogPayloadService,
+                                DeviceStatusCacheService deviceStatusCacheService,
                                 SimpMessagingTemplate messagingTemplate)
     {
         this.paramCodec = paramCodec;
@@ -61,61 +66,20 @@ public class AntennaReportService
         this.tDeviceStatusMapper = tDeviceStatusMapper;
         this.tAlarmLogMapper = tAlarmLogMapper;
         this.antennaProtocolLogService = antennaProtocolLogService;
+        this.protocolLogPayloadService = protocolLogPayloadService;
+        this.deviceStatusCacheService = deviceStatusCacheService;
         this.messagingTemplate = messagingTemplate;
     }
 
     public void handleReport(AntennaFrame frame)
     {
-        List<AntennaParam> params = paramCodec.decodeParams(frame.getPayload());
-
-        Map<String, Object> workParams = new HashMap<>();
+        Map<String, Object> workParams = new HashMap<>(paramCodec.decodeReportParam(frame.getPayload()));
 
         String runStatus = "NORMAL";
-        boolean needAlarm = false;
-        String alarmDesc = null;
-
-        for (AntennaParam param : params)
-        {
-            int key = param.getKey();
-            byte[] value = param.getValue();
-
-            switch (key)
-            {
-                case AntennaProtocolConstants.KEY_SELF_CHECK_READY:
-                    // 0x81 自检就绪
-                    // 假设 0 表示成功，非 0 表示失败
-                    if (value.length >= 1)
-                    {
-                        int selfCheck = value[0] & 0xFF;
-                        workParams.put("selfCheckReady", selfCheck);
-
-                        if (selfCheck == 0)
-                        {
-                            runStatus = "NORMAL";
-                        }
-                        else
-                        {
-                            runStatus = "ABNORMAL";
-                            needAlarm = true;
-                            alarmDesc = "天线自检失败，code=" + selfCheck;
-                        }
-                    }
-                    break;
-
-                case AntennaProtocolConstants.KEY_REPORT_TOD:
-                    // 0x82 TOD
-                    workParams.put("tod", ByteCodec.toHex(value));
-                    break;
-
-                case AntennaProtocolConstants.KEY_PARABOLA_REACH:
-                    // 0x83 抛物面达到起跟位置
-                    workParams.put("reachStartTrack", true);
-                    break;
-
-                default:
-                    workParams.put("report_0x" + Integer.toHexString(key).toUpperCase(), ByteCodec.toHex(value));
-                    break;
-            }
+        boolean needAlarm = isAbnormalSelfCheck(workParams);
+        String alarmDesc = needAlarm ? "天线主动上报自检异常，code=" + workParams.get("selfCheckReady") : null;
+        if (needAlarm) {
+            runStatus = "ABNORMAL";
         }
 
         TDeviceStatus status = new TDeviceStatus();
@@ -126,6 +90,7 @@ public class AntennaReportService
         }
 
         status.setDeviceId(frame.getDeviceId());
+        status.setProtocolLogId(frame.getProtocolLogId());
         status.setDeviceCode(frame.getDeviceCode());
         status.setDeviceName(frame.getDeviceName());
 
@@ -136,6 +101,7 @@ public class AntennaReportService
         status.setCreateTime(DateUtils.getNowDate());
 
         tDeviceStatusMapper.insertTDeviceStatus(status);
+        deviceStatusCacheService.cacheLatestStatus(status);
 
         // WebSocket 推送设备状态更新
         WebSocketMessage message = new WebSocketMessage("DEVICE_STATUS_UPDATE", new DeviceStatusPushDTO(status));
@@ -152,16 +118,24 @@ public class AntennaReportService
         parseResult.setParams(workParams);
         parseResult.setParseTime(new Date());
         parseResult.setCheckStatus("OK");
-        parseResult.setFrameHex("");
-        parseResult.setPayloadHex("");
+        protocolLogPayloadService.fillRawHex(frame, parseResult);
+        protocolLogPayloadService.updateReceivePayloadJson(frame, workParams);
         messagingTemplate.convertAndSend("/topic/antenna/parse", parseResult);
 
         if (needAlarm)
         {
-            insertDeviceAlarm(frame.getDeviceCode(), alarmDesc);
+            insertDeviceAlarm(frame.getProtocolLogId(), frame.getDeviceCode(), alarmDesc);
         }
 
         sendReportAck(frame, AntennaProtocolConstants.PARAM_SET_OK);
+    }
+
+    private boolean isAbnormalSelfCheck(Map<String, Object> workParams) {
+        Object selfCheck = workParams.get("selfCheckReady");
+        if (selfCheck instanceof Number) {
+            return ((Number) selfCheck).intValue() != 0;
+        }
+        return false;
     }
 
     private void sendReportAck(AntennaFrame frame, int status)
@@ -206,9 +180,10 @@ public class AntennaReportService
         }
     }
 
-    private void insertDeviceAlarm(String deviceCode, String desc)
+    private void insertDeviceAlarm(Long protocolLogId, String deviceCode, String desc)
     {
         TAlarmLog alarm = new TAlarmLog();
+        alarm.setProtocolLogId(protocolLogId);
         alarm.setAlarmType("DEVICE");
         alarm.setAlarmLevel("ERROR");
         alarm.setAlarmDesc(desc);

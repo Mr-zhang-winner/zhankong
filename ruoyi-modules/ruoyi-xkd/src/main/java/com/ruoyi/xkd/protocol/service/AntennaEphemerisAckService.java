@@ -1,7 +1,15 @@
 package com.ruoyi.xkd.protocol.service;
 
+import java.util.HashMap;
+import java.util.Map;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
+import com.ruoyi.common.core.utils.DateUtils;
+import com.ruoyi.xkd.domain.dto.ProtocolParseResult;
 import com.ruoyi.xkd.protocol.codec.AntennaParamCodec;
 import com.ruoyi.xkd.protocol.constants.AntennaProtocolConstants;
 import com.ruoyi.xkd.protocol.model.AntennaFrame;
@@ -10,11 +18,19 @@ import com.ruoyi.xkd.protocol.model.EphesParam;
 @Service
 public class AntennaEphemerisAckService
 {
-    private final AntennaParamCodec paramCodec;
+    private static final Logger log = LoggerFactory.getLogger(AntennaEphemerisAckService.class);
 
-    public AntennaEphemerisAckService(AntennaParamCodec paramCodec)
+    private final AntennaParamCodec paramCodec;
+    private final AntennaProtocolLogPayloadService protocolLogPayloadService;
+    private final SimpMessagingTemplate messagingTemplate;
+
+    public AntennaEphemerisAckService(AntennaParamCodec paramCodec,
+                                      AntennaProtocolLogPayloadService protocolLogPayloadService,
+                                      SimpMessagingTemplate messagingTemplate)
     {
         this.paramCodec = paramCodec;
+        this.protocolLogPayloadService = protocolLogPayloadService;
+        this.messagingTemplate = messagingTemplate;
     }
 
     public void handleEphemerisAck(AntennaFrame frame)
@@ -27,6 +43,9 @@ public class AntennaEphemerisAckService
         }
 
         int status = payload[0] & 0xFF;
+        Map<String, Object> params = new HashMap<>();
+        params.put("status", String.format("0x%02X", status));
+        params.put("statusName", ackStatusName(status));
 
         if (status == AntennaProtocolConstants.PARAM_SET_OK)
         {
@@ -35,6 +54,49 @@ public class AntennaEphemerisAckService
         else
         {
             // 星历设置失败
+        }
+
+        ProtocolParseResult parseResult = new ProtocolParseResult();
+        parseResult.setCmdCode(String.format("0x%02X", AntennaProtocolConstants.CMD_EPHES_SET_ACK));
+        parseResult.setCmdName("CMD_EPHES_SET_ACK");
+        parseResult.setDeviceCode(frame.getDeviceCode());
+        parseResult.setDirection("RECEIVE");
+        parseResult.setRemoteIp(frame.getRemoteIp());
+        parseResult.setRemotePort(frame.getRemotePort());
+        parseResult.setParams(params);
+        parseResult.setParseTime(DateUtils.getNowDate());
+        parseResult.setCheckStatus("OK");
+        protocolLogPayloadService.fillRawHex(frame, parseResult);
+        protocolLogPayloadService.updateReceivePayloadJson(frame, params);
+        messagingTemplate.convertAndSend("/topic/antenna/parse", parseResult);
+    }
+
+    private String ackStatusName(int status)
+    {
+        switch (status)
+        {
+            case AntennaProtocolConstants.PARAM_SET_OK:
+                return "成功";
+            case AntennaProtocolConstants.PARAM_SET_FAILED:
+                return "失败";
+            case AntennaProtocolConstants.PARAM_SET_TIMEOUT:
+                return "超时";
+            case AntennaProtocolConstants.PARAM_SET_UNKNOWN:
+                return "未知";
+            case AntennaProtocolConstants.PARAM_SET_RECEIVED:
+                return "正常接收并下发";
+            case AntennaProtocolConstants.PARAM_SET_INVALID:
+                return "被控对象不存在";
+            case AntennaProtocolConstants.PARAM_SET_ERROR:
+                return "参数错误";
+            case AntennaProtocolConstants.PARAM_SET_NOT_READY:
+                return "条件不具备";
+            case AntennaProtocolConstants.PARAM_SET_REFUSED:
+                return "设备拒绝执行";
+            case AntennaProtocolConstants.PARAM_FRAME_ERROR:
+                return "帧格式错误";
+            default:
+                return "自定义或未知状态：0x" + Integer.toHexString(status).toUpperCase();
         }
     }
 
@@ -58,9 +120,7 @@ public class AntennaEphemerisAckService
             double y = ephes.getWgs84Y()[i].getA();
             double z = ephes.getWgs84Z()[i].getA();
             
-            // 处理每个历元点的数据
-            System.out.println("历元点[" + i + "]: GPS周=" + gpsWeek + ", GPS秒=" + gpsSecond 
-                + ", X=" + x + ", Y=" + y + ", Z=" + z);
+            log.debug("星历历元点[{}]: GPS周={}, GPS秒={}, X={}, Y={}, Z={}", i, gpsWeek, gpsSecond, x, y, z);
         }
 
         // 获取速度信息

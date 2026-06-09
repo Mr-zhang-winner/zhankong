@@ -25,6 +25,10 @@ public class TAlarmLog extends BaseEntity
     /** 告警ID */
     private Long alarmId;
 
+    /** 来源协议日志ID */
+    @Excel(name = "来源协议日志ID")
+    private Long protocolLogId;
+
     /** 告警类型：DEVICE/TASK/SYSTEM/NETWORK/ILLEGAL */
     @Excel(name = "告警类型：DEVICE/TASK/SYSTEM/NETWORK/ILLEGAL")
     private String alarmType;
@@ -46,8 +50,8 @@ public class TAlarmLog extends BaseEntity
     private String relatedId;
 
     /** 发生时间 */
-    @JsonFormat(pattern = "yyyy-MM-dd")
-    @Excel(name = "发生时间", width = 30, dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @Excel(name = "发生时间", width = 30, dateFormat = "yyyy-MM-dd HH:mm:ss")
     private Date occurTime;
 
     /** 处理状态：0未处理 1已确认 2已处理 3已归档 */
@@ -59,8 +63,8 @@ public class TAlarmLog extends BaseEntity
     private String handler;
 
     /** 处理时间 */
-    @JsonFormat(pattern = "yyyy-MM-dd")
-    @Excel(name = "处理时间", width = 30, dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @Excel(name = "处理时间", width = 30, dateFormat = "yyyy-MM-dd HH:mm:ss")
     private Date handleTime;
 
     /** 处理结果 */

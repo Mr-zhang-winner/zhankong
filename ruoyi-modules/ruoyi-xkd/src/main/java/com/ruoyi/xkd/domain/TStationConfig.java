@@ -36,6 +36,10 @@ public class TStationConfig extends BaseEntity
     @Excel(name = "纬度")
     private BigDecimal latitude;
 
+    /** 站址海拔，单位：米 */
+    @Excel(name = "站址海拔(米)")
+    private BigDecimal altitude;
+
     /** 地址 */
     @Excel(name = "地址")
     private String address;

@@ -11,6 +11,14 @@
           />
         </el-select>
       </el-form-item>
+      <el-form-item label="来源日志" prop="protocolLogId">
+        <el-input
+          v-model="queryParams.protocolLogId"
+          placeholder="请输入协议日志ID"
+          clearable
+          @keyup.enter.native="handleQuery"
+        />
+      </el-form-item>
       <el-form-item label="告警级别" prop="alarmLevel">
         <el-input
           v-model="queryParams.alarmLevel"
@@ -37,10 +45,12 @@
       </el-form-item>
       <el-form-item label="发生时间" prop="occurTime">
         <el-date-picker clearable
-          v-model="queryParams.occurTime"
-          type="date"
+          v-model="occurTimeRange"
+          type="daterange"
           value-format="yyyy-MM-dd"
-          placeholder="请选择发生时间">
+          range-separator="-"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期">
         </el-date-picker>
       </el-form-item>
       <el-form-item label="处理状态：0未处理 1已确认 2已处理 3已归档" prop="handleStatus">
@@ -63,10 +73,12 @@
       </el-form-item>
       <el-form-item label="处理时间" prop="handleTime">
         <el-date-picker clearable
-          v-model="queryParams.handleTime"
-          type="date"
+          v-model="handleTimeRange"
+          type="daterange"
           value-format="yyyy-MM-dd"
-          placeholder="请选择处理时间">
+          range-separator="-"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期">
         </el-date-picker>
       </el-form-item>
       <el-form-item>
@@ -124,6 +136,7 @@
     <el-table v-loading="loading" :data="alarmList" @selection-change="handleSelectionChange">
       <el-table-column type="selection" width="55" align="center" />
       <el-table-column label="告警ID" align="center" prop="alarmId" />
+      <el-table-column label="来源日志ID" align="center" prop="protocolLogId" />
       <el-table-column label="告警类型" align="center" prop="alarmType">
         <template slot-scope="scope">
           <dict-tag :options="dict.type.xkd_alarm_type" :value="scope.row.alarmType"/>
@@ -139,7 +152,7 @@
       <el-table-column label="关联ID：设备ID/任务ID等" align="center" prop="relatedId" />
       <el-table-column label="发生时间" align="center" prop="occurTime" width="180">
         <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.occurTime, '{y}-{m}-{d}') }}</span>
+          <span>{{ parseTime(scope.row.occurTime, '{y}-{m}-{d} {h}:{i}:{s}') }}</span>
         </template>
       </el-table-column>
       <el-table-column label="处理状态：0未处理 1已确认 2已处理 3已归档" align="center" prop="handleStatus">
@@ -150,7 +163,7 @@
       <el-table-column label="处理人" align="center" prop="handler" />
       <el-table-column label="处理时间" align="center" prop="handleTime" width="180">
         <template slot-scope="scope">
-          <span>{{ parseTime(scope.row.handleTime, '{y}-{m}-{d}') }}</span>
+          <span>{{ parseTime(scope.row.handleTime, '{y}-{m}-{d} {h}:{i}:{s}') }}</span>
         </template>
       </el-table-column>
       <el-table-column label="处理结果" align="center" prop="handleResult" />
@@ -187,6 +200,11 @@
       <el-form ref="form" :model="form" :rules="rules" label-width="100px">
         <el-row>
           <el-col :span="24">
+            <el-form-item label="来源日志ID" prop="protocolLogId">
+              <el-input v-model="form.protocolLogId" placeholder="请输入来源协议日志ID" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
             <el-form-item label="告警类型" prop="alarmType">
               <el-select v-model="form.alarmType" placeholder="请选择告警类型">
                 <el-option
@@ -222,8 +240,8 @@
             <el-form-item label="发生时间" prop="occurTime">
               <el-date-picker clearable
                 v-model="form.occurTime"
-                type="date"
-                value-format="yyyy-MM-dd"
+                type="datetime"
+                value-format="yyyy-MM-dd HH:mm:ss"
                 placeholder="请选择发生时间">
               </el-date-picker>
             </el-form-item>
@@ -248,8 +266,8 @@
             <el-form-item label="处理时间" prop="handleTime">
               <el-date-picker clearable
                 v-model="form.handleTime"
-                type="date"
-                value-format="yyyy-MM-dd"
+                type="datetime"
+                value-format="yyyy-MM-dd HH:mm:ss"
                 placeholder="请选择处理时间">
               </el-date-picker>
             </el-form-item>
@@ -274,7 +292,7 @@ import { listAlarm, getAlarm, delAlarm, addAlarm, updateAlarm } from "@/api/xkd/
 
 export default {
   name: "Alarm",
-  dicts: ['xkd_handle_status', 'xkd_alarm_type'],
+  dicts: ['xkd_handle_status', 'xkd_alarm_type', 'xkd_alarm_level'],
   data() {
     return {
       // 遮罩层
@@ -291,6 +309,10 @@ export default {
       total: 0,
       // 告警日志表格数据
       alarmList: [],
+      // 发生时间范围
+      occurTimeRange: [],
+      // 处理时间范围
+      handleTimeRange: [],
       // 弹出层标题
       title: "",
       // 是否显示弹出层
@@ -299,15 +321,14 @@ export default {
       queryParams: {
         pageNum: 1,
         pageSize: 10,
+        protocolLogId: null,
         alarmType: null,
         alarmLevel: null,
         alarmDesc: null,
         alarmLocation: null,
         relatedId: null,
-        occurTime: null,
         handleStatus: null,
         handler: null,
-        handleTime: null,
         handleResult: null,
       },
       // 表单参数
@@ -333,7 +354,8 @@ export default {
     /** 查询告警日志列表 */
     getList() {
       this.loading = true
-      listAlarm(this.queryParams).then(response => {
+      const query = this.addDateRange(this.queryParams, this.occurTimeRange, 'OccurTime')
+      listAlarm(this.addDateRange(query, this.handleTimeRange, 'HandleTime')).then(response => {
         this.alarmList = response.rows
         this.total = response.total
         this.loading = false
@@ -348,6 +370,7 @@ export default {
     reset() {
       this.form = {
         alarmId: null,
+        protocolLogId: null,
         alarmType: null,
         alarmLevel: null,
         alarmDesc: null,
@@ -369,6 +392,8 @@ export default {
     },
     /** 重置按钮操作 */
     resetQuery() {
+      this.occurTimeRange = []
+      this.handleTimeRange = []
       this.resetForm("queryForm")
       this.handleQuery()
     },
@@ -426,8 +451,9 @@ export default {
     },
     /** 导出按钮操作 */
     handleExport() {
+      const query = this.addDateRange(this.queryParams, this.occurTimeRange, 'OccurTime')
       this.download('xkd/alarm/export', {
-        ...this.queryParams
+        ...this.addDateRange(query, this.handleTimeRange, 'HandleTime')
       }, `alarm_${new Date().getTime()}.xlsx`)
     }
   }

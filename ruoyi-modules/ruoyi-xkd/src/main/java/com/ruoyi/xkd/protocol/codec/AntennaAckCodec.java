@@ -19,9 +19,17 @@ public class AntennaAckCodec
             return list;
         }
 
+        if (payload.length == 1)
+        {
+            AntennaAckItem item = new AntennaAckItem();
+            item.setStatus(payload[0] & 0xFF);
+            list.add(item);
+            return list;
+        }
+
         if (payload.length % 2 != 0)
         {
-            throw new IllegalArgumentException("SET_ACK 参数体长度必须为偶数");
+            throw new IllegalArgumentException("SET_ACK 参数体长度必须为 1 字节整体状态或 key/status 成对结构");
         }
 
         for (int i = 0; i < payload.length; i += 2)
